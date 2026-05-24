@@ -1,0 +1,25 @@
+{% extends 'index.html' %}
+{% block content %}
+<a href="/" class="icon-container">
+    <img class="img1" src="../static/img/home.png" alt="Домашняя страница">
+</a>
+<div class="form-container">
+    {% with messages = get_flashed_messages() %}
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+{% endwith %}
+<form action="/email" method="post">
+    <label for="ecode">Код подтверждения</label>
+    <input type="password" id="ecode" name="ecode" required><br>
+    <button type="submit">Подтвердить</button>
+</form>
+<div class="resend-section">
+    <a href="/email" class="resend-link">
+        <span>Отправить код повторно</span>
+    </a>
+</div>
+</div>
+{% endblock %}

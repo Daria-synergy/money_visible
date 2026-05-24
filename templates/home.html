@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Money App</title>
+    <link rel="icon" href="/static/img/money.png" type="image/png">
+    <link rel="stylesheet" href="/static/css/index1.css/">
+</head>
+<body>
+{% with messages = get_flashed_messages() %}
+        {% if messages %}
+            <div class="alert-container">
+                {% for message in messages %}
+                    <div class="alert">{{ message }}</div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endwith %}
+    <div class="container">
+        <!-- Hero -->
+        <section class="hero">
+            <div class="hero-content">
+                <h1>Ваши цели — наша забота</h1>
+                <p>Умные инструменты, которые превращают мечты в реальность. Просто, красиво, эффективно.</p>
+                <div class="hero-buttons">
+                    <a href="/register" class="btn btn-primary">
+                        🚀 Зарегистрироваться
+                    </a>
+                    <a href="/login" class="btn btn-secondary">
+                        👋 Войти
+                    </a>
+                </div>
+            </div>
+        </section>
+
+        <!-- Features -->
+        <section class="features">
+            <div class="section-title">
+                <h2>То, что делает нас особенными</h2>
+                <p>Инструменты, созданные для реальных людей с реальными целями</p>
+            </div>
+
+            <div class="features-grid">
+                <div class="feature">
+                    <div class="feature-icon">👥</div>
+                    <h3>Совместные накопления</h3>
+                    <p>Приглашайте близких в свою цель. Каждый вносит свой вклад и понимает,
+                       когда мечта станет реальностью. Вместе быстрее и веселее!</p>
+                </div>
+
+                <div class="feature">
+                    <div class="feature-icon">🧠</div>
+                    <h3>Умный предсказатель</h3>
+                    <p>Анализирует историю накопления и точно говорит, когда достигнете цели.
+                       Никаких разочарований — только четкий план и уверенность.</p>
+                </div>
+
+                <div class="feature">
+                    <div class="feature-icon">📧</div>
+                    <h3>Напоминания вовремя</h3>
+                    <p>Получайте письма именно тогда, когда нужно пополнить баланс.
+                       Ничего не забудете, цель будет становиться ближе.</p>
+                </div>
+
+                <div class="feature">
+                    <div class="feature-icon">📈</div>
+                    <h3>Ваш прогресс наглядно</h3>
+                    <p>Красивые графики показывают каждый ваш шаг. Видите, как растет
+                       накопление и сколько осталось до финиша.</p>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- Stats -->
+        <section class="stats">
+            <div class="section-title">
+                <h2>Просто и удобно</h2>
+            </div>
+            <div class="stats-grid">
+                <div class="stat">
+                    <div class="stat-number">📱</div>
+                    <div class="stat-label">Любое устройство</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-number">⚡</div>
+                    <div class="stat-label">Мгновенно работает</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-number">🌙</div>
+                    <div class="stat-label">Тёмная тема</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-number">🔒</div>
+                    <div class="stat-label">100% безопасно</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- CTA -->
+        <section class="cta">
+
+
+<h2>Начните прямо сейчас</h2>
+            <p>Бесплатно. Без рекламы. Ваши данные под защитой.</p>
+            <div class="hero-buttons">
+                <a href="/register" class="btn btn-primary">
+                    🚀 Создать аккаунт
+                </a>
+                <a href="/login" class="btn btn-secondary">
+                    👋 Войти
+                </a>
+            </div>
+        </section>
+    </div>
+</body>
+</html>

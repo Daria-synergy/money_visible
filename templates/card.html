@@ -1,0 +1,653 @@
+{% extends 'index.html' %}
+{% block content %}
+<!-- Иконки в правом верхнем углу -->
+<div class="icon-container">
+    <a href="/money">
+        <img class="img1" src="../static/img/home.png" alt="Назад">
+    </a>
+    <a href="/logout">
+        <img class="img1" src="../static/img/exit.png" alt="Выход">
+    </a>
+    <a href="#" class="theme-toggle">
+        <img class="img1" src="/static/img/set.png" alt="Сменить тему">
+    </a>
+</div>
+
+{% if n.status == 'достигнута' %}
+<div id="confetti-canvas"></div>
+{% endif %}
+
+<div class="goal-header">
+    <div class="goal-image">
+        <img src="/static/img/goal.png" alt="Цель" class="goal-img">
+    </div>
+    <div class="goal-content">
+        <div class="goal-title">
+            <h1>{{ n.title }}</h1>
+            <div class="goal-status {{ 'completed' if n.status == 'достигнута' else 'in-progress' }}">
+                Цель {{ n.status }}
+            </div>
+        </div>
+    </div>
+</div>
+
+{% with messages = get_flashed_messages() %}
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+{% endwith %}
+
+<div class="goal-stats">
+    <div class="stat-tile sum-tile">
+        <span class="stat-label">Итоговая сумма</span>
+        <span class="stat-value">{{ n.sum_ }} ₽</span>
+    </div>
+    <div class="stat-tile sum-tile">
+        <span class="stat-label">Текущий баланс</span>
+        <span class="stat-value balance">{{ n.balance }} ₽</span>
+    </div>
+    <div class="stat-tile sum-tile">
+        <span class="stat-label">Категория</span>
+        <span class="stat-value category">{{ n.cat }}</span>
+    </div>
+    <div class="stat-tile sum-tile">
+        <span class="stat-label">Последнее изменение</span>
+        <span class="stat-value category">{{ n.change }}</span>
+    </div>
+</div>
+
+{% if n.user == session["user"] %}
+<div class="action-buttons">
+    <a href="/update/{{ n.id }}" class="btn btn-primary">Обновить цель</a>
+    <a href="/delete/{{ n.id }}" class="btn btn-danger" onclick="return confirm('Вы точно хотите удалить накопление? После этого его нельзя будет восстановить.')">Удалить цель</a>
+</div>
+{% endif %}
+
+{% if n.status == 'не достигнута' %}
+<div class="balance-controls">
+    <h3>Управление балансом</h3>
+    <form action="/plus/{{ n.id }}" method="post">
+        <div class="balance-inputs">
+            <input type="number" id="balanceAmount" placeholder="Введите сумму" min="1" name="b" required>
+            <div class="balance-actions">
+                <button type="submit" class="btn-balance increase">Увеличить</button>
+                <button type="submit" class="btn-balance decrease" formaction="/minus/{{ n.id }}">Уменьшить</button>
+            </div>
+        </div>
+    </form>
+</div>
+
+{% if n.user == session["user"] %}
+<div class="collaborators-section">
+    <h3>Совместные накопления</h3>
+
+    <!-- Форма добавления участника -->
+    <div class="form-group">
+        <form action="/add_user/{{ n.id }}" method="post" class="collaborator-form">
+            <label for="u">Логин пользователя</label>
+            <input type="text"
+                   id="u"
+                   name="u"
+                   required>
+            <button type="submit" class="btn">Добавить участника</button>
+        </form>
+    </div>
+
+    <!-- Список текущих соавторов -->
+    {% if n.users %}
+    <div class="collaborators-list">
+        <h4>Участники ({{ n.users.split(', ')|length }})</h4>
+        <div class="users-grid">
+            {% for user_login in n.users.split(', ') %}
+            <div class="user-item">
+                <span class="username">{{ user_login }}</span>
+                <a href="/del_user/{{ n.id }}/{{ user_login }}"
+                   class="btn btn-danger btn-small"
+                   onclick="return confirm('Удалить {{ user_login }} из накопления?')">×</a>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <p>Никто еще не присоединился к накоплению</p>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+{% endif %}
+
+<!-- ИСТОРИЯ + ГРАФИК - РАБОЧАЯ ВЕРСИЯ -->
+<div class="history-chart-container">
+    <div class="history-chart-wrapper">
+        <!-- Левая часть - История -->
+        <div class="history-section">
+            <h3 class="chart-title">📊 История изменений</h3>
+            {% if tr %}
+            <div class="history-list" id="historyList">
+                {% for i in tr %}
+                <div class="history-item {{ 'increase' if i.operation == '+' else 'decrease' }}"
+                     data-date="{{ i.change }}"
+                     data-amount="{{ i.sum_ }}"
+                     data-operation="{{ i.operation }}">
+                    <div class="history-info">
+                        <span class="history-icon">{{ i.operation }}</span>
+                        <span class="history-amount">{{ i.sum_ }} ₽</span>
+                        <span class="history-date">{{ i.change }}</span>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <div class="empty-icon">📊</div>
+                <p>История изменений пуста</p>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Правая часть - График -->
+        <div class="chart-section">
+            <h3 class="chart-title">📈 Прогресс накопления</h3>
+            <div class="chart-container">
+                <canvas id="balanceChart"></canvas>
+            </div>
+            {% if n.status == 'не достигнута' %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // 🔍 Поиск элементов
+    const goalSumElement = document.querySelector('.sum-tile:first-child .stat-value');
+    const historyItems = document.querySelectorAll('.history-item');
+
+    console.log('=== ГИБРИДНЫЙ ПРЕДСКАЗАТЕЛЬ v2 ===');
+    console.log('Цель элемент:', goalSumElement);
+    console.log('История:', historyItems.length);
+
+    if (!goalSumElement || historyItems.length === 0) {
+        showPredictionError('Нет данных');
+        return;
+    }
+
+    // 🎯 Надёжный парсинг цели (3 метода)
+    const rawGoalText = goalSumElement.textContent.trim();
+    console.log('Цель текст:', rawGoalText);
+
+    let goalSum = parseFloat(rawGoalText.replace(/[^0-9]/g, ''));
+    if (isNaN(goalSum)) {
+        const match = rawGoalText.match(/[ds]+/);
+        goalSum = match ? parseFloat(match[0].replace(/s/g, '')) : NaN;
+    }
+    if (isNaN(goalSum)) {
+        const numbers = rawGoalText.match(/d+/g);
+        goalSum = numbers ? parseFloat(numbers[0]) : 0;
+    }
+
+    console.log('Цель:', goalSum);
+    if (isNaN(goalSum) || goalSum <= 0) {
+        showPredictionError('Ошибка цели: "' + rawGoalText + '"');
+        return;
+    }
+
+    // 📊 История с датами
+    const history = [];
+    for (let item of historyItems) {
+        const amount = parseFloat(item.dataset.amount) || 0;
+        if (amount > 0) {
+            history.push({
+                date: item.dataset.date,
+                dateObj: new Date(item.dataset.date),
+                amount: amount,
+                operation: item.dataset.operation
+            });
+        }
+    }
+
+    console.log('Обработано операций:', history.length);
+    if (history.length < 3) {
+        showPredictionError('Нужно минимум 3 операции');
+        return;
+    }
+
+    // 💰 Текущий баланс
+    let currentBalance = 0;
+    for (let item of history) {
+        currentBalance += item.operation === '+' ? item.amount : -item.amount;
+    }
+
+    console.log('Баланс:', currentBalance);
+
+    if (currentBalance >= goalSum) {
+        showPredictionSuccess('🎉 Цель достигнута!');
+        return;
+    }
+    if (currentBalance <= 0) {
+        showPredictionError('Баланс: ' + Math.round(currentBalance) + ' ₽');
+        return;
+    }
+
+    // 🎯 ГИБРИДНЫЙ АЛГОРИТМ
+    const CUTOFF_DAYS = 30;
+    const cutoffDate = new Date(Date.now() - CUTOFF_DAYS * 24 * 60 * 60 * 1000);
+
+    // Операции за последние 30 дней
+    const recentHistory = history.filter(h => h.dateObj >= cutoffDate);
+    console.log('Операций за 30 дней:', recentHistory.length);
+
+    if (recentHistory.length === 0) {
+        showPredictionError('Нет свежих операций (30 дней)');
+        return;
+    }
+
+    // Расчёт дней (гибрид)
+    const firstDate = recentHistory[0].dateObj;
+    const lastDate = recentHistory[recentHistory.length - 1].dateObj;
+    const calendarDays = Math.ceil((lastDate - firstDate) / (1000 * 60 * 60 * 24)) + 1;
+    const operationsCount = recentHistory.length;
+    const daysCount = Math.max(3, operationsCount, calendarDays);
+
+    console.log('Дней (операций):', operationsCount);
+    console.log('Дней (календарь):', calendarDays);
+    console.log('Используем дней:', daysCount);
+
+    // Чистый прирост
+    let netGain = 0;
+    for (let item of recentHistory) {
+        netGain += item.operation === '+' ? item.amount : -item.amount;
+    }
+
+    const dailyRate = Math.max(1, Math.round(netGain / daysCount));
+    console.log('Скорость:', dailyRate, '₽/день');
+
+    if (dailyRate <= 0) {
+        showPredictionError('Скорость: ' + dailyRate + ' ₽/день');
+        return;
+    }
+
+    // 📅 Предсказание
+    const remaining = goalSum - currentBalance;
+    const daysNeeded = Math.ceil(remaining / dailyRate);
+    const predictedDate = new Date(lastDate.getTime() + daysNeeded * 24 * 60 * 60 * 1000);
+
+    console.log('Остаток:', remaining);
+    console.log('Дней нужно:', daysNeeded);
+    console.log('Дата:', predictedDate);
+
+    if (predictedDate < new Date()) {
+        showPredictionWarning('Дата в прошлом');
+        return;
+    }
+    // Форматирование
+    const formatter = new Intl.DateTimeFormat('ru-RU', {
+        day: 'numeric', month: 'long', year: 'numeric'
+    });
+    const formattedDate = formatter.format(predictedDate);
+
+    // ✅ Показать
+    setTimeout(() => {
+        document.querySelector('.prediction-loading').style.display = 'none';
+        document.getElementById('predictionResult').style.display = 'block';
+        document.getElementById('predictedDate').textContent = formattedDate;
+        console.log('✅ Готово:', formattedDate);
+    }, 1200);
+
+    // 🛠️ Функции вывода
+    function showPredictionError(message) {
+        setTimeout(() => {
+            const card = document.getElementById('predictionCard');
+            if (card) {
+                if (message.includes('Баланс:')) {
+                    card.innerHTML = '<div style="text-align:center;padding:32px;color:#666">' +
+                        '<div style="font-size:48px;margin-bottom:16px">📊</div>' +
+                        '<div style="font-size:18px;margin-bottom:8px;font-weight:500">Скорость слишком маленькая</div>' +
+                        '<div style="font-size:14px;opacity:0.7">Добавьте больше пополнений</div>' +
+                        '</div>';
+                } else {
+                    card.innerHTML = '<div style="text-align:center;padding:32px;color:#666">' +
+                        '<div style="font-size:48px;margin-bottom:16px">📊</div>' +
+                        '<div style="font-size:18px;margin-bottom:8px;font-weight:500">' + message + '</div>' +
+                        '<div style="font-size:14px;opacity:0.7">Проверьте данные</div>' +
+                        '</div>';
+                }
+            }
+        }, 1000);
+    }
+
+    function showPredictionSuccess(message) {
+        setTimeout(() => {
+            const card = document.getElementById('predictionCard');
+            if (card) {
+                card.innerHTML = '<div style="text-align:center;padding:32px">' +
+                    '<div style="font-size:64px;margin-bottom:20px">🎉</div>' +
+                    '<div style="font-size:24px;font-weight:900;color:#166534;margin-bottom:12px">' + message + '</div>' +
+                    '<div style="font-size:16px;color:#666">Отлично!</div>' +
+                    '</div>';
+            }
+        }, 1000);
+    }
+
+    function showPredictionWarning(message) {
+        setTimeout(() => {
+            const card = document.getElementById('predictionCard');
+            if (card) {
+                card.innerHTML = '<div style="text-align:center;padding:32px;color:#d97706">' +
+                    '<div style="font-size:48px;margin-bottom:16px">⚠️</div>' +
+                    '<div style="font-size:18px;margin-bottom:8px;font-weight:500">' + message + '</div>' +
+                    '<div style="font-size:14px;opacity:0.7">Добавьте больше пополнений</div>' +
+                    '</div>';
+            }
+        }, 1000);
+    }
+});
+</script>
+<div class="prediction-section" style="margin-top: 60px;">
+    <div class="prediction-title-center">🎯 Когда достигнете цели?</div>
+    <div class="prediction-card" id="predictionCard">
+        <div class="prediction-loading">
+            <span class="spinner"></span>
+            <span>Анализируем историю...</span>
+        </div>
+        <div class="prediction-result" id="predictionResult" style="display: none;">
+            <!-- ✅ ТОЛЬКО ДАТА -->
+            <div class="prediction-date" id="predictedDate">-</div>
+        </div>
+    </div>
+</div>
+
+{% endif %}
+        </div>
+    </div>
+</div>
+<!-- Chart.js CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const historyList = document.getElementById('historyList');
+    if (!historyList || historyList.children.length === 0) {
+        console.log('Нет данных для графика');
+        return;
+    }
+
+    const historyItems = document.querySelectorAll('.history-item');
+    const goalSumElement = document.querySelector('.stat-value'); // Итоговая сумма
+    const goalSumText = goalSumElement ? goalSumElement.textContent.replace(' ₽', '').replace(/,/g, '') : 0;
+    const maxBalance = parseFloat(goalSumText) || 10000;
+
+    console.log('Найдено элементов истории: ' + historyItems.length);
+    console.log('Максимальный баланс цели: ' + maxBalance);
+
+    const labels = [];
+    const balanceData = [];
+    const colors = [];
+    let currentBalance = 0;
+
+    Array.from(historyItems).forEach(function(item) {
+        const date = item.dataset.date || 'Неизвестно';
+        const amount = parseFloat(item.dataset.amount) || 0;
+        const operation = item.dataset.operation;
+
+        // ОГРАНИЧЕНИЯ: 0 <= баланс <= итоговая сумма
+        currentBalance += (operation === '+' ? amount : -amount);
+        currentBalance = Math.max(0, Math.min(currentBalance, maxBalance));
+
+        labels.push(date);
+        balanceData.push(Math.round(currentBalance));
+        colors.push(operation === '+' ? '#57B446' : '#FF6B35');
+    });
+
+    console.log('Данные для графика: ', { labels: labels, balanceData: balanceData });
+
+    const canvas = document.getElementById('balanceChart');
+    if (!canvas) {
+        console.error('Canvas не найден!');
+        return;
+    }
+
+    const ctx = canvas.getContext('2d');
+
+    if (window.balanceChartInstance) {
+        window.balanceChartInstance.destroy();
+    }
+
+    window.balanceChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Баланс',
+                data: balanceData,
+                borderColor: '#57B446',
+                backgroundColor: 'rgba(87, 180, 70, 0.15)',
+                borderWidth: 4,
+                fill: true,
+                tension: 0.4,
+                pointBackgroundColor: colors,
+                pointBorderColor: '#fff',
+                pointBorderWidth: 3,
+                pointRadius: 8,
+                pointHoverRadius: 12
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    backgroundColor: 'rgba(0,0,0,0.9)',
+                    titleColor: 'white',
+                    bodyColor: 'white',
+                    cornerRadius: 8,
+                    callbacks: {
+                        label: function(context) {
+                            return 'Баланс: ' + context.parsed.y.toLocaleString() + ' ₽';
+                        }
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    max: maxBalance,
+                    grid: { color: 'rgba(0,0,0,0.05)' },
+                    ticks: {
+                        callback: function(value) {
+                            return value.toLocaleString() + ' ₽';
+                        }
+                    }
+                },
+                x: {
+                    grid: { display: false }
+                }
+            },
+            animation: {
+                duration: 1500,
+                easing: 'easeOutQuart'
+            }
+        }
+    });
+
+    console.log('График создан успешно с ограничениями!');
+});
+</script>
+
+{% if n.status == 'не достигнута' %}
+
+{% if n.user == session["user"] %}
+{% if n.notification_user == True %}
+<div class="balance-controls">
+    <form action="/set_email/{{n.id}}" method="post" class="goal-form">
+    <label class="form-check-label">
+        <input type="checkbox" id="note" name="note" class="form-check-input" checked="checked">Присылать напоминания по email
+    </label>
+    <div class="action-buttons">
+        <button type="submit" class="btn btn-primary">Сохранить изменения</button>
+    </div>
+</form>
+</div>
+{% else %}
+<div class="balance-controls">
+    <form action="/set_email/{{n.id}}" method="post" class="goal-form">
+    <label class="form-check-label mb-0">
+        <input type="checkbox" id="note" name="note" class="form-check-input me-2" >Присылать напоминания по email
+    </label>
+    <div class="action-buttons">
+        <button type="submit" class="btn btn-success btn-sm">Сохранить изменения</button>
+    </div>
+</form>
+</div>
+{% endif %}
+{% else %}
+
+{% if not n.notification_users %}
+<div class="balance-controls">
+    <form action="/set_email/{{n.id}}" method="post" class="goal-form">
+    <label class="form-check-label">
+        <input type="checkbox" id="note" name="note" class="form-check-input">Присылать напоминания по email
+    </label>
+    <div class="action-buttons">
+        <button type="submit" class="btn btn-primary">Сохранить изменения</button>
+    </div>
+</form>
+</div>
+
+{% elif not session["user"] in n.notification_users.split() %}
+<div class="balance-controls">
+    <form action="/set_email/{{n.id}}" method="post" class="goal-form">
+    <label class="form-check-label">
+        <input type="checkbox" id="note" name="note" class="form-check-input">Присылать напоминания по email
+    </label>
+    <div class="action-buttons">
+        <button type="submit" class="btn btn-primary">Сохранить изменения</button>
+    </div>
+</form>
+</div>
+{% else %}
+<div class="balance-controls">
+    <form action="/set_email/{{n.id}}" method="post" class="goal-form">
+    <label class="form-check-label">
+        <input type="checkbox" id="note" name="note" class="form-check-input" checked="checked">Присылать напоминания по email
+    </label>
+    <div class="action-buttons">
+        <button type="submit" class="btn btn-primary">Сохранить изменения</button>
+    </div>
+</form>
+</div>
+{% endif %}
+
+{% endif %}
+
+{% endif %}
+
+{% if n.user != session["user"] %}
+<div class="action-buttons">
+    <a href="/del_user/{{ n.id }}/{{ session['user'] }}" class="btn btn-danger" onclick="return confirm('Вы точно хотите выйти из накопления?')">Покинуть группу накопления</a>
+</div>
+{% endif %}
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    if (document.querySelector('.goal-status.completed')) {
+        launchConfetti();
+    }
+});
+
+function launchConfetti() {
+    const canvas = document.createElement('canvas');
+    canvas.id = 'confetti-canvas';
+
+    // ✅ МОБИЛЬНАЯ АДАПТАЦИЯ
+    const isMobile = window.innerWidth <= 768 || /Android|iPhone|iPad|iPod/.test(navigator.userAgent);
+    const particleCount = isMobile ? 80 : 150;  // Меньше на мобиле
+    const animationSpeed = isMobile ? 0.015 : 0.008;  // Быстрее исчезает
+
+    // Размер canvas
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    // ✅ СТИЛИ (отдельно для мобильных)
+    canvas.style.position = 'fixed';
+    canvas.style.top = '0';
+    canvas.style.left = '0';
+    canvas.style.width = '100vw';
+    canvas.style.height = '100vh';
+    canvas.style.pointerEvents = 'none';
+    canvas.style.zIndex = '9999';
+
+    document.body.appendChild(canvas);
+    const ctx = canvas.getContext('2d');
+
+    // Цвета Сбера (зелёные градиенты)
+    const colors = ['#57B446', '#4CAF50', '#66BB6A', '#81C784', '#A5D6A7'];
+    const particles = [];
+
+    // ✅ КОЛИЧЕСТВО ЧАСТИЦ ПОД МОБИЛЬНЫЕ
+    for (let i = 0; i < particleCount; i++) {
+        particles.push({
+            x: Math.random() * canvas.width,
+            y: Math.random() * canvas.height - canvas.height,
+            size: isMobile ? (Math.random() * 6 + 3) : (Math.random() * 8 + 4),  // Меньше на мобиле
+            speedX: Math.random() * 3 - 1.5,  // Медленнее на мобиле
+            speedY: isMobile ? (Math.random() * 4 + 1.5) : (Math.random() * 3 + 2),
+            rotation: Math.random() * 360,
+            color: colors[Math.floor(Math.random() * colors.length)],
+            opacity: 1
+        });
+    }
+
+    function animate() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        let activeParticles = 0;
+        particles.forEach(p => {
+            // Движение
+            p.y += p.speedY;
+            p.x += p.speedX;
+            p.rotation += isMobile ? 8 : 5;  // Быстрее вращение
+            p.opacity -= animationSpeed;
+
+            if (p.opacity > 0) {
+                activeParticles++;
+
+                ctx.save();
+                ctx.globalAlpha = p.opacity;
+                ctx.translate(p.x, p.y);
+                ctx.rotate(p.rotation * Math.PI / 180);
+                ctx.fillStyle = p.color;
+
+                // Ромб конфетти
+                ctx.beginPath();
+                ctx.moveTo(0, -p.size);
+                ctx.lineTo(p.size, 0);
+                ctx.lineTo(0, p.size);
+                ctx.lineTo(-p.size, 0);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            }
+        });
+
+        // ✅ АДАПТИВНЫЙ requestAnimationFrame
+        if (activeParticles > 0) {
+            requestAnimationFrame(animate);
+        } else {
+            canvas.remove();
+        }
+    }
+
+    // ✅ Resize для мобильных (поворот экрана)
+    let resizeTimeout;
+    window.addEventListener('resize', function() {
+        clearTimeout(resizeTimeout);
+        resizeTimeout = setTimeout(() => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }, 250);
+    });
+
+    animate();
+}
+</script>
+
+{% endblock %}

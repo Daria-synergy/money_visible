@@ -1,0 +1,166 @@
+{% extends 'index.html' %}
+{% block content %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const filterBtns = document.querySelectorAll('.filter-btn');
+
+    filterBtns.forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            const filterValue = this.dataset.filter;
+
+            // Активная кнопка
+            document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+            this.classList.add('active');
+
+            // ✅ ИСПРАВЛЕНО: Показываем ВСЕ карточки при "all"
+            document.querySelectorAll('.savings-card').forEach(card => {
+                if (filterValue === 'all') {
+                    card.classList.remove('filtered');
+                } else {
+                    const category = card.querySelector('.card-category').textContent.trim();
+                    if (category === filterValue) {
+                        card.classList.remove('filtered');
+                    } else {
+                        card.classList.add('filtered');
+                    }
+                }
+            });
+        });
+    });
+});
+</script>
+<!-- Иконки остаются на прежнем месте -->
+<div class="icon-container">
+    <a href="/create">
+        <img class="img1" src="/static/img/plus.png" alt="Создать">
+    </a>
+    <a href="/logout">
+        <img class="img1" src="/static/img/exit.png" alt="Выход">
+    </a>
+    <a href="#" class="theme-toggle">
+        <img class="img1" src="/static/img/set.png" alt="Сменить тему">
+    </a>
+</div>
+
+<!-- Главный заголовок -->
+<h1 class="main-title">Мои накопления</h1>
+
+<!-- Flash сообщения -->
+{% with messages = get_flashed_messages() %}
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+{% endwith %}
+
+<!-- Статистика целей -->
+<div class="stats-overview">
+    <div class="stat-card completed">
+        <div class="stat-number">{{ n.filter_by(status='достигнута').count() }}</div>
+        <div class="stat-label">Выполненные цели</div>
+    </div>
+    <div class="stat-card in-progress">
+        <div class="stat-number">{{ n.filter_by(status='не достигнута').count() }}</div>
+        <div class="stat-label">Невыполненные цели</div>
+    </div>
+</div>
+
+<!-- ФИЛЬТРЫ ПО КАТЕГОРИЯМ -->
+<div class="filters-section">
+    <div class="filters-container">
+        <button class="filter-btn active" data-filter="all">Все цели</button>
+        <button class="filter-btn" data-filter="Хобби">🧩 Хобби</button>
+        <button class="filter-btn" data-filter="Здоровье">💉 Здоровье</button>
+        <button class="filter-btn" data-filter="Работа">💼 Работа</button>
+        <button class="filter-btn" data-filter="Образование">🎓️ Образование</button>
+        <button class="filter-btn" data-filter="Прочее">🎁 Прочее</button>
+    </div>
+</div>
+
+<!-- Личные накопления -->
+<div class="savings-section">
+    <div class="section-header">
+        <h2 class="section-title">Личные цели</h2>
+        <div class="section-badge personal">Только для меня</div>
+    </div>
+    <div class="savings-grid">
+        {% for comment in n %}
+            <a href="/card/{{ comment.id }}" class="savings-card personal-card">
+                {% if comment.cat == "Хобби" %}
+                <div class="card-icon personal-icon">🧩</div>
+                {% elif comment.cat == "Здоровье" %}
+                <div class="card-icon personal-icon">💉</div>
+                {% elif comment.cat == "Работа" %}
+                <div class="card-icon personal-icon">💼</div>
+                {% elif comment.cat == "Образование" %}
+                <div class="card-icon personal-icon">🎓</div>
+                {% elif comment.cat == "Прочее" %}
+                <div class="card-icon personal-icon">🎁</div>
+                {% endif %}
+                <div class="card-header">
+                    <div class="card-title">{{ comment.title }}</div>
+                    <div class="card-category">{{ comment.cat }}</div>
+                </div>
+                <div class="card-progress">
+                    <div class="progress-fill" style="width: {{ (comment.balance * 100 // comment.sum_) if comment.sum_ > 0 else 0 }}%"></div>
+                </div>
+                <div class="card-stats">
+                    <div class="progress-percent">{{ (comment.balance * 100 // comment.sum_) if comment.sum_ > 0 else 0 }}%</div>
+                    <div class="balance-info">
+                        {{ comment.balance }} ₽ / {{ comment.sum_ }} ₽
+                    </div>
+                </div>
+                <div class="card-status {{ 'completed' if comment.status == 'достигнута' else 'active' }}">
+                    {{ comment.status }}
+                </div>
+            </a>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- Совместные накопления -->
+<div class="savings-section joint">
+    <div class="section-header">
+        <h2 class="section-title">Совместные цели</h2>
+        <div class="section-badge joint">С друзьями</div>
+    </div>
+    <div class="savings-grid">
+        {% for comment in n1 %}
+            {% if comment.users != None %}
+                {% if session.user in comment.users.split() %}
+                    <a href="/card/{{ comment.id }}" class="savings-card joint-card">
+                        {% if comment.cat == "Хобби" %}
+                        <div class="card-icon joint-icon">🧩</div>
+                        {% elif comment.cat == "Здоровье" %}
+                        <div class="card-icon joint-icon">💉</div>
+                        {% elif comment.cat == "Работа" %}
+                        <div class="card-icon joint-icon">💼</div>
+                        {% elif comment.cat == "Образование" %}
+                        <div class="card-icon joint-icon">🎓</div>
+                        {% elif comment.cat == "Прочее" %}
+                        <div class="card-icon joint-icon">🎁</div>
+                        {% endif %}
+                        <div class="card-header">
+                            <div class="card-title">{{ comment.title }}</div>
+                            <div class="card-category">{{ comment.cat }}</div>
+                        </div>
+                        <div class="card-progress">
+                            <div class="progress-fill" style="width: {{ (comment.balance * 100 // comment.sum_) if comment.sum_ > 0 else 0 }}%"></div>
+                        </div>
+                        <div class="card-stats">
+                            <div class="progress-percent">{{ (comment.balance * 100 // comment.sum_) if comment.sum_ > 0 else 0 }}%</div>
+                            <div class="balance-info">
+                                {{ comment.balance }} ₽ / {{ comment.sum_ }} ₽
+                            </div>
+                        </div>
+                        <div class="card-status {{ 'completed' if comment.status == 'достигнута' else 'active' }}">
+                            {{ comment.status }}
+                        </div>
+                    </a>
+                {% endif %}
+            {% endif %}
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
